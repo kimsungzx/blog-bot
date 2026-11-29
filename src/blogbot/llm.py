@@ -33,6 +33,22 @@ class LLMError(Exception):
     """Gemini 호출 실패. 메시지에 비밀값을 넣지 않는다."""
 
 
+_STABLE_FLASH = re.compile(r"^(?:models/)?gemini-(\d+(?:\.\d+)?)-flash(-lite)?(?:-\d{3})?$")
+
+
+def choose_model(names: list[str]) -> str | None:
+    """사용 가능한 모델 중 최신 안정판 Flash(없으면 Flash-Lite)를 고른다."""
+    best = None
+    for name in names:
+        m = _STABLE_FLASH.match(name)
+        if not m:
+            continue
+        key = (m.group(2) is None, float(m.group(1)))  # 일반 Flash 우선, 그다음 버전 높은 순
+        if best is None or key > best[0]:
+            best = (key, name.removeprefix("models/"))
+    return best[1] if best else None
+
+
 def parse_json_response(text: str) -> dict:
     cleaned = re.sub(r"```(?:json)?", "", text or "")
     start, end = cleaned.find("{"), cleaned.rfind("}")
@@ -62,6 +78,26 @@ class GeminiClient:
             self._client = genai.Client(api_key=self._api_key, http_options=types.HttpOptions(timeout=TIMEOUT_MS))
         return self._client
 
+    def _list_model_names(self) -> list[str]:
+        names = []
+        for m in self._sdk().models.list():
+            actions = getattr(m, "supported_actions", None) or []
+            if not actions or "generateContent" in actions:
+                names.append(m.name)
+        return names
+
+    def _switch_model(self) -> bool:
+        try:
+            new = choose_model(self._list_model_names())
+        except Exception as e:
+            log.warning("모델 목록 조회 실패 (%s)", type(e).__name__)
+            return False
+        if not new or new == self.model:
+            return False
+        log.warning("모델 %s 를 쓸 수 없어 %s 로 전환합니다", self.model, new)
+        self.model = new
+        return True
+
     def _call(self, prompt: str, grounding: bool) -> LLMResult:
         from google.genai import types
 
@@ -81,11 +117,16 @@ class GeminiClient:
 
     def generate(self, prompt: str, grounding: bool = False) -> LLMResult:
         attempt = 0
+        switched = False
         while True:
             try:
                 return self._call(prompt, grounding)
             except errors.APIError as e:
                 code = getattr(e, "code", None)
+                if code == 404 and not switched:
+                    switched = True
+                    if self._switch_model():
+                        continue
                 if grounding and code == 400:
                     log.warning("검색 그라운딩을 사용할 수 없어 일반 모드로 전환합니다")
                     grounding = False

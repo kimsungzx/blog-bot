@@ -99,3 +99,47 @@ def test_sdk_client_has_timeout(monkeypatch):
     monkeypatch.setattr(genai, "Client", FakeClient)
     GeminiClient(api_key=KEY, model="m")._sdk()
     assert captured["http_options"].timeout == 120_000
+
+
+def test_choose_model_prefers_newest_stable_flash():
+    from blogbot.llm import choose_model
+
+    names = [
+        "models/gemini-2.0-flash", "models/gemini-3.5-flash-lite", "models/gemini-3.8-flash",
+        "models/gemini-3.9-flash-preview-11-2026", "models/gemini-3.8-flash-image", "models/gemini-3.8-pro",
+        "models/text-embedding-004",
+    ]
+    assert choose_model(names) == "gemini-3.8-flash"
+
+
+def test_choose_model_falls_back_to_lite():
+    from blogbot.llm import choose_model
+
+    assert choose_model(["models/gemini-3.5-flash-lite", "models/gemini-3.8-pro"]) == "gemini-3.5-flash-lite"
+    assert choose_model(["models/gemini-3.8-pro"]) is None
+
+
+def test_model_not_found_switches_to_available_model():
+    seen = []
+
+    def ok(grounding):
+        return LLMResult(text="t")
+
+    c = make_client([api_error(404, "model not found"), ok], [])
+    c._list_model_names = lambda: ["models/gemini-3.8-flash"]
+    orig_call = c._call
+
+    def tracking(prompt, grounding):
+        seen.append(c.model)
+        return orig_call(prompt, grounding)
+
+    c._call = tracking
+    c.generate("p")
+    assert seen == ["m", "gemini-3.8-flash"] and c.model == "gemini-3.8-flash"
+
+
+def test_model_not_found_without_alternative_raises():
+    c = make_client([api_error(404)], [])
+    c._list_model_names = lambda: []
+    with pytest.raises(LLMError):
+        c.generate("p")
