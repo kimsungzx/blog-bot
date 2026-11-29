@@ -1,5 +1,18 @@
 {
-  "posts": [],
+  "posts": [
+    {
+      "title": " 개인정보처리방침",
+      "topic": " 개인정보처리방침",
+      "url": "",
+      "published_at": ""
+    },
+    {
+      "title": "고용촉진장려금 신청방법 대상 요건과 절차 정리",
+      "topic": "고용촉진장려금 신청방법",
+      "url": "https://money-guide-mulin.blogspot.com/2026/11/blog-post_28.html",
+      "published_at": "2026-11-29T03:48:45+00:00"
+    }
+  ],
   "consecutive_failures": 0,
-  "last_run": "2026-11-29T03:40:19+00:00"
+  "last_run": "2026-11-29T03:48:45+00:00"
 }
