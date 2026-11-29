@@ -37,13 +37,16 @@ _STABLE_FLASH = re.compile(r"^(?:models/)?gemini-(\d+(?:\.\d+)?)-flash(-lite)?(?
 
 
 def choose_model(names: list[str]) -> str | None:
-    """사용 가능한 모델 중 최신 안정판 Flash(없으면 Flash-Lite)를 고른다."""
+    """사용 가능한 모델 중 최신 안정판 Flash-Lite(없으면 Flash)를 고른다.
+
+    무료 등급에서는 Flash-Lite가 한도가 넉넉하고 과부하(503/504)가 적다.
+    """
     best = None
     for name in names:
         m = _STABLE_FLASH.match(name)
         if not m:
             continue
-        key = (m.group(2) is None, float(m.group(1)))  # 일반 Flash 우선, 그다음 버전 높은 순
+        key = (m.group(2) is not None, float(m.group(1)))  # Flash-Lite 우선, 그다음 버전 높은 순
         if best is None or key > best[0]:
             best = (key, name.removeprefix("models/"))
     return best[1] if best else None
@@ -127,8 +130,9 @@ class GeminiClient:
                     switched = True
                     if self._switch_model():
                         continue
-                if grounding and code == 400:
-                    log.warning("검색 그라운딩을 사용할 수 없어 일반 모드로 전환합니다")
+                if grounding and code in (400, 429):
+                    # 400: 모델이 검색 미지원 / 429: 무료 등급 검색 한도 없음·초과
+                    log.warning("검색 그라운딩을 사용할 수 없어(HTTP %s) 일반 모드로 전환합니다", code)
                     grounding = False
                     continue
                 if code in RETRY_CODES and attempt < len(BACKOFF):
@@ -137,7 +141,7 @@ class GeminiClient:
                     attempt += 1
                     continue
                 if grounding and code in RETRY_CODES:
-                    log.warning("검색 그라운딩 한도 초과로 보여 일반 모드로 한 번 더 시도합니다")
+                    log.warning("검색 모드가 계속 실패해 일반 모드로 한 번 더 시도합니다")
                     grounding, attempt = False, len(BACKOFF)
                     continue
                 raise LLMError(f"Gemini 호출 실패 (HTTP {code})") from None

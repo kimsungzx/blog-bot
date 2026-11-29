@@ -74,7 +74,7 @@ def test_source_dataclass():
     assert Source(title="a", uri="b").uri == "b"
 
 
-def test_grounding_quota_exhausted_falls_back_to_plain():
+def test_grounding_quota_exhausted_falls_back_to_plain_immediately():
     seen = []
 
     def ok(grounding):
@@ -82,9 +82,9 @@ def test_grounding_quota_exhausted_falls_back_to_plain():
         return LLMResult(text="t")
 
     sleeps = []
-    c = make_client([api_error(429)] * 4 + [ok], sleeps)
+    c = make_client([api_error(429), ok], sleeps)
     r = c.generate("p", grounding=True)
-    assert seen == [False] and r.grounded is False
+    assert seen == [False] and r.grounded is False and sleeps == []
 
 
 def test_sdk_client_has_timeout(monkeypatch):
@@ -101,7 +101,7 @@ def test_sdk_client_has_timeout(monkeypatch):
     assert captured["http_options"].timeout == 120_000
 
 
-def test_choose_model_prefers_newest_stable_flash():
+def test_choose_model_prefers_newest_stable_flash_lite():
     from blogbot.llm import choose_model
 
     names = [
@@ -109,13 +109,13 @@ def test_choose_model_prefers_newest_stable_flash():
         "models/gemini-3.9-flash-preview-11-2026", "models/gemini-3.8-flash-image", "models/gemini-3.8-pro",
         "models/text-embedding-004",
     ]
-    assert choose_model(names) == "gemini-3.8-flash"
+    assert choose_model(names) == "gemini-3.5-flash-lite"
 
 
-def test_choose_model_falls_back_to_lite():
+def test_choose_model_falls_back_to_flash():
     from blogbot.llm import choose_model
 
-    assert choose_model(["models/gemini-3.5-flash-lite", "models/gemini-3.8-pro"]) == "gemini-3.5-flash-lite"
+    assert choose_model(["models/gemini-3.8-flash", "models/gemini-3.6-flash", "models/gemini-3.8-pro"]) == "gemini-3.8-flash"
     assert choose_model(["models/gemini-3.8-pro"]) is None
 
 
