@@ -72,3 +72,30 @@ def test_grounding_unavailable_falls_back():
 
 def test_source_dataclass():
     assert Source(title="a", uri="b").uri == "b"
+
+
+def test_grounding_quota_exhausted_falls_back_to_plain():
+    seen = []
+
+    def ok(grounding):
+        seen.append(grounding)
+        return LLMResult(text="t")
+
+    sleeps = []
+    c = make_client([api_error(429)] * 4 + [ok], sleeps)
+    r = c.generate("p", grounding=True)
+    assert seen == [False] and r.grounded is False
+
+
+def test_sdk_client_has_timeout(monkeypatch):
+    from google import genai
+
+    captured = {}
+
+    class FakeClient:
+        def __init__(self, **kw):
+            captured.update(kw)
+
+    monkeypatch.setattr(genai, "Client", FakeClient)
+    GeminiClient(api_key=KEY, model="m")._sdk()
+    assert captured["http_options"].timeout == 120_000

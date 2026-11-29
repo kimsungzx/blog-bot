@@ -46,6 +46,13 @@ class FakeBlogger:
     def recent_titles(self, n=20):
         if self.titles_error:
             raise self.titles_error
+        self.calls = getattr(self, "calls", []) + ["recent"]
+        return []
+
+    def all_titles(self):
+        if self.titles_error:
+            raise self.titles_error
+        self.calls = getattr(self, "calls", []) + ["all"]
         return []
 
     def publish(self, a):
@@ -135,3 +142,12 @@ def test_dry_run_does_not_publish_or_save(paths):
 
 def test_dry_run_without_blogger(paths):
     assert go(paths, RouterLLM(), None, dry_run=True) == 0
+
+
+def test_empty_history_recovers_all_titles(paths):
+    b = FakeBlogger()
+    go(paths, RouterLLM(), b)
+    assert b.calls == ["all"]
+    b2 = FakeBlogger()
+    go(paths, RouterLLM(), b2)
+    assert b2.calls == ["recent"]

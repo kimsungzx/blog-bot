@@ -22,17 +22,17 @@ def load_history(path: Path) -> History:
     path = Path(path)
     if not path.exists():
         return History()
-    raw = path.read_text(encoding="utf-8")
+    raw_bytes = path.read_bytes()
     try:
-        data = json.loads(raw)
+        data = json.loads(raw_bytes.decode("utf-8"))
         return History(
-            posts=list(data.get("posts", [])),
+            posts=[p for p in data.get("posts", []) if isinstance(p, dict)],
             consecutive_failures=int(data.get("consecutive_failures", 0)),
             last_run=data.get("last_run"),
         )
-    except (ValueError, AttributeError, TypeError):
+    except (ValueError, AttributeError, TypeError):  # UnicodeDecodeError는 ValueError 하위
         backup = path.with_name(path.name + ".bak")
-        backup.write_text(raw, encoding="utf-8")
+        backup.write_bytes(raw_bytes)
         log.warning("기록 파일이 손상되어 %s 로 백업하고 새로 시작합니다", backup.name)
         return History()
 
@@ -51,8 +51,12 @@ def is_duplicate(topic: str, h: History, threshold: float = 0.6) -> bool:
         return False
     for p in h.posts:
         for existing in (p.get("topic", ""), p.get("title", "")):
-            e = _norm(existing)
-            if e and difflib.SequenceMatcher(None, target, e).ratio() >= threshold:
+            e = _norm(str(existing))
+            if not e:
+                continue
+            if len(target) >= 4 and (target in e or e in target):
+                return True
+            if difflib.SequenceMatcher(None, target, e).ratio() >= threshold:
                 return True
     return False
 

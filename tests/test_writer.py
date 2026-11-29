@@ -50,3 +50,35 @@ def test_write_article_missing_fields_raises():
 
 def test_good_body_helper_is_valid_html_string():
     assert good_body().count("<h2>") == 5
+
+
+def test_sanitize_strips_disallowed_tags():
+    from blogbot.writer import sanitize_html
+
+    out = sanitize_html('<p onclick="x()">안녕</p><script>alert(1)</script><iframe src="e"></iframe><h2 style="c">제목</h2>')
+    assert out == "<p>안녕</p><h2>제목</h2>"
+
+
+def test_write_article_sanitizes_body():
+    llm = FakeLLM(LLMResult(text=article_json('<p>본문</p><script>x</script>'), sources=[Source("t", "u")], grounded=True))
+    assert "<script" not in write_article("부모급여", llm, TODAY).html
+
+
+def test_resolve_sources_follows_redirect():
+    from blogbot.writer import resolve_sources
+
+    class R:
+        url = "https://www.bokjiro.go.kr/page"
+
+    srcs = resolve_sources([Source("bokjiro.go.kr", "https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc")],
+                           head=lambda u, allow_redirects, timeout: R())
+    assert srcs[0].uri == "https://www.bokjiro.go.kr/page"
+
+
+def test_resolve_sources_keeps_original_on_error():
+    from blogbot.writer import resolve_sources
+
+    def boom(*a, **k):
+        raise OSError()
+
+    assert resolve_sources([Source("t", "https://orig")], head=boom)[0].uri == "https://orig"

@@ -4,6 +4,9 @@ from __future__ import annotations
 import html as htmllib
 from dataclasses import dataclass, field
 from datetime import date
+from html.parser import HTMLParser
+
+import requests
 
 from .llm import LLMError, Source, parse_json_response
 from .prompts import _ARTICLE_COMMON, ACCURACY_GROUNDED, ACCURACY_NO_NUMBERS, FEEDBACK_BLOCK
@@ -14,6 +17,59 @@ DISCLAIMER = (
     "신청 전 반드시 해당 기관 공식 사이트에서 최신 내용을 확인하세요.</small></p>"
 )
 MAX_SOURCES = 5
+ALLOWED_TAGS = {"h2", "h3", "p", "ul", "ol", "li", "table", "thead", "tbody", "tr", "th", "td", "strong", "em", "br"}
+DROP_CONTENT_TAGS = {"script", "style", "iframe", "object", "embed", "noscript", "template", "svg", "math"}
+
+
+class _Sanitizer(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out: list[str] = []
+        self.skip = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in DROP_CONTENT_TAGS:
+            self.skip += 1
+        elif not self.skip and tag in ALLOWED_TAGS:
+            self.out.append(f"<{tag}>")
+
+    def handle_startendtag(self, tag, attrs):
+        if not self.skip and tag == "br":
+            self.out.append("<br>")
+
+    def handle_endtag(self, tag):
+        if tag in DROP_CONTENT_TAGS:
+            self.skip = max(0, self.skip - 1)
+        elif not self.skip and tag in ALLOWED_TAGS and tag != "br":
+            self.out.append(f"</{tag}>")
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.out.append(htmllib.escape(data, quote=False))
+
+
+def sanitize_html(body: str) -> str:
+    """허용 태그만 남기고 모든 속성·스크립트를 제거한다."""
+    s = _Sanitizer()
+    s.feed(body)
+    s.close()
+    return "".join(s.out)
+
+
+def resolve_sources(sources: list[Source], head=None) -> list[Source]:
+    """그라운딩 리디렉트 링크를 실제 주소로 바꾼다. 실패하면 원래 주소를 유지."""
+    head = head or requests.head
+    out = []
+    for s in sources[:MAX_SOURCES * 2]:
+        uri = s.uri
+        try:
+            final = head(s.uri, allow_redirects=True, timeout=10).url
+            if isinstance(final, str) and final.startswith(("http://", "https://")):
+                uri = final
+        except Exception:
+            pass
+        out.append(Source(title=s.title, uri=uri))
+    return out
 
 
 @dataclass
@@ -64,7 +120,7 @@ def write_article(topic: str, llm, today: date, feedback: list[str] | None = Non
         sources: list[Source] = []
         grounded = False
     else:
-        sources, grounded = result.sources, True
+        sources, grounded = resolve_sources(result.sources), True
 
     data = parse_json_response(result.text)
     title, body = data.get("title"), data.get("html")
@@ -73,7 +129,7 @@ def write_article(topic: str, llm, today: date, feedback: list[str] | None = Non
     labels = [str(l).strip() for l in data.get("labels") or [] if str(l).strip()][:3]
     return Article(
         title=title.strip(),
-        html=assemble_html(body.strip(), sources),
+        html=assemble_html(sanitize_html(body.strip()), sources),
         labels=labels,
         sources=sources,
         grounded=grounded,

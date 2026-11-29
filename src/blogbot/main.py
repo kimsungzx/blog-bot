@@ -48,7 +48,9 @@ def run(*, llm, blogger, history_path: Path, seeds_path: Path, today: date,
 
     if blogger is not None:
         try:
-            merge_remote_titles(h, blogger.recent_titles(20))
+            # 기록이 비었으면(최초 실행·손상 복구) 전체 글을, 아니면 최근 20개만 읽는다
+            titles = blogger.all_titles() if not h.posts else blogger.recent_titles(20)
+            merge_remote_titles(h, titles)
         except BloggerError as e:
             log.warning("최근 글 목록을 읽지 못했습니다(계속 진행): %s", e)
 

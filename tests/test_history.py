@@ -35,3 +35,24 @@ def test_merge_remote_titles():
     h = History(posts=[{"title": "A 제목", "topic": "A", "url": "", "published_at": ""}])
     merge_remote_titles(h, ["A 제목", "B 제목"])
     assert [p["title"] for p in h.posts] == ["A 제목", "B 제목"]
+
+
+def test_duplicate_against_recovered_long_title():
+    h = History()
+    merge_remote_titles(h, ["청년도약계좌 신청 방법과 자격 조건 총정리 (2026년 기준)"])
+    assert is_duplicate("청년도약계좌 신청 방법", h)
+
+
+def test_load_invalid_utf8_backs_up(tmp_path):
+    p = tmp_path / "history.json"
+    p.write_bytes(b"\xff\xfe\x00bad")
+    assert load_history(p).posts == []
+    assert (tmp_path / "history.json.bak").exists()
+
+
+def test_load_drops_non_dict_posts(tmp_path):
+    p = tmp_path / "history.json"
+    p.write_text('{"posts": ["x", {"title": "A", "topic": "A"}]}', encoding="utf-8")
+    h = load_history(p)
+    assert [x["title"] for x in h.posts] == ["A"]
+    assert not is_duplicate("전혀 다른 주제", h)

@@ -13,6 +13,7 @@ log = logging.getLogger(__name__)
 
 RETRY_CODES = {429, 500, 503}
 BACKOFF = [1, 2, 4]
+TIMEOUT_MS = 120_000
 
 
 @dataclass
@@ -56,8 +57,9 @@ class GeminiClient:
     def _sdk(self):
         if self._client is None:
             from google import genai
+            from google.genai import types
 
-            self._client = genai.Client(api_key=self._api_key)
+            self._client = genai.Client(api_key=self._api_key, http_options=types.HttpOptions(timeout=TIMEOUT_MS))
         return self._client
 
     def _call(self, prompt: str, grounding: bool) -> LLMResult:
@@ -92,6 +94,10 @@ class GeminiClient:
                     log.warning("Gemini 오류 %s, %s초 후 재시도", code, BACKOFF[attempt])
                     self._sleep(BACKOFF[attempt])
                     attempt += 1
+                    continue
+                if grounding and code in RETRY_CODES:
+                    log.warning("검색 그라운딩 한도 초과로 보여 일반 모드로 한 번 더 시도합니다")
+                    grounding, attempt = False, len(BACKOFF)
                     continue
                 raise LLMError(f"Gemini 호출 실패 (HTTP {code})") from None
             except Exception as e:  # 네트워크 등 예상 밖 오류: 메시지 대신 유형만 노출
