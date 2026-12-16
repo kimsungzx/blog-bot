@@ -133,6 +133,6 @@
       "published_at": "2026-12-16T04:45:57+00:00"
     }
   ],
-  "consecutive_failures": 0,
-  "last_run": "2026-12-16T04:45:57+00:00"
+  "consecutive_failures": 1,
+  "last_run": "2026-12-16T10:13:31+00:00"
 }
