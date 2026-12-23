@@ -185,8 +185,14 @@
       "topic": "예금자보호 한도",
       "url": "https://money-guide-mulin.blogspot.com/2026/12/blog-post_21.html",
       "published_at": "2026-12-22T03:56:51+00:00"
+    },
+    {
+      "title": "연말정산 환급금 조회 방법 및 확인 절차 정리",
+      "topic": "연말정산 환급금 조회 방법",
+      "url": "https://money-guide-mulin.blogspot.com/2026/12/blog-post_22.html",
+      "published_at": "2026-12-23T03:20:45+00:00"
     }
   ],
-  "consecutive_failures": 1,
-  "last_run": "2026-12-22T17:34:50+00:00"
+  "consecutive_failures": 0,
+  "last_run": "2026-12-23T03:20:45+00:00"
 }
